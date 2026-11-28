@@ -7,14 +7,15 @@
 1. Cài Node.js và khởi động MongoDB local.
 2. Tạo `.env` từ `.env.example`, đặt một `JWT_SECRET` ngẫu nhiên dài tối thiểu 32 ký tự và kiểm tra `MONGO_URI`.
 3. Chạy `npm run owner:key` để tạo `OWNER_ACCESS_KEY` ngẫu nhiên trong `.env`. Nếu khóa bị lộ, chạy `npm run owner:key -- --rotate`. Khóa không được in ra terminal, đặt trong URL hoặc đưa vào mã frontend.
-4. Cài dependencies, cập nhật chỉ mục tài khoản và chạy API + frontend trong hai terminal:
+4. Cài dependencies, cập nhật chỉ mục tài khoản và chạy đồng thời API + frontend bằng một terminal:
 
    ```bash
    npm ci
    npm run migrate:user-indexes
-   npm run server
    npm run dev
    ```
+
+   Không cần chạy `npm run server` riêng. Nếu chỉ cần chạy frontend, dùng `npm run dev:web`; nếu chỉ cần chạy API, dùng `npm run server`.
 
 5. Kiểm tra API/DB tại `http://localhost:5000/api/health`.
 6. Để nạp 200 câu Triết học và 5 đề, chạy `npm run seed:philosophy -- "đường-dẫn-tới-file.xlsx"`.
