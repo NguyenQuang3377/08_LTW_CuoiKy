@@ -203,6 +203,22 @@ body {
   gap: 18px;
 }
 
+.admin-stats-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.admin-stat-link {
+  color: inherit;
+  display: block;
+  text-decoration: none;
+}
+
+.admin-stat-link:focus-visible {
+  border-radius: 12px;
+  outline: 3px solid #2864ff66;
+  outline-offset: 3px;
+}
+
 .stat-card,
 .exam-card,
 .table-card,
@@ -249,6 +265,11 @@ body {
 .form-row select {
   border-color: #e2e5ef;
   border-radius: 10px;
+}
+
+.modal.exam-import-modal {
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
 }
 
 .login-page {
@@ -383,6 +404,10 @@ body {
 }
 
 @media (max-width: 760px) {
+  .admin-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
   .sidebar {
     position: fixed;
     inset: auto 12px 12px;
@@ -398,8 +423,7 @@ body {
     backdrop-filter: blur(16px);
   }
 
-  .sidebar > .logo,
-  .sidebar-help {
+  .sidebar > .logo {
     display: none;
   }
 

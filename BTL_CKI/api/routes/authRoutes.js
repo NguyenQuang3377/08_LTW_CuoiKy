@@ -3,10 +3,19 @@ import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'
+import { rateLimit } from 'express-rate-limit'
 import User from '../models/User.js'
 import { JWT_SECRET, OWNER_ACCESS_KEY } from '../config/env.js'
 
 const router = Router()
+const ownerLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: { message: 'Quá nhiều lần thử khóa chủ sở hữu. Vui lòng thử lại sau 15 phút.' },
+})
 
 function hasValidOwnerKey(value) {
   if (typeof value !== 'string' || !OWNER_ACCESS_KEY) return false
@@ -66,6 +75,9 @@ router.post('/login', async (req, res, next) => {
     const { username, password, ownerKey, rememberMe } = req.body
     const accountName = typeof username === 'string' ? username.trim() : ''
     const user = await User.findOne({ username: accountName })
+    if (user?.status === 'locked') {
+      return res.status(403).json({ message: 'Tài khoản đã bị khóa' })
+    }
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ message: 'Tên đăng nhập hoặc mật khẩu không đúng' })
     }
@@ -85,7 +97,7 @@ router.post('/login', async (req, res, next) => {
   }
 })
 
-router.post('/owner-login', (req, res) => {
+router.post('/owner-login', ownerLoginLimiter, (req, res) => {
   if (!hasValidOwnerKey(req.body?.ownerKey)) {
     return res.status(401).json({ message: 'Khóa chủ sở hữu không đúng' })
   }

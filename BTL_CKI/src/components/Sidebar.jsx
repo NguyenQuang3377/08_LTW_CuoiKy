@@ -6,7 +6,7 @@ export default function Sidebar({ role }) {
     ? [['/student', 'Tổng quan', '⌂'], ['/student/exams', 'Kỳ thi của tôi', '▣'], ['/student/history', 'Lịch sử thi', '◷']]
     : role === 'teacher'
       ? [['/teacher', 'Tổng quan', '⌂'], ['/teacher/questions', 'Ngân hàng câu hỏi', '☷'], ['/teacher/exams', 'Quản lý đề thi', '▣'], ['/teacher/results', 'Thống kê', '▥']]
-      : [['/admin', 'Tổng quan', '⌂'], ['/admin/users', 'Tài khoản', '♙'], ['/admin/subjects', 'Môn học', '◈'], ['/admin/exams', 'Đề thi theo môn', '▣']]
+      : [['/admin', 'Tổng quan', '⌂'], ['/admin/users', 'Tài khoản', '♙'], ['/admin/subjects', 'Môn học', '◈'], ['/admin/exams', 'Đề thi theo môn', '▣'], ['/admin/trash', 'Thùng rác', '▤']]
 
   return (
     <aside className="sidebar">
@@ -18,11 +18,6 @@ export default function Sidebar({ role }) {
           </NavLink>
         ))}
       </nav>
-      <div className="sidebar-help">
-        <b>Cần hỗ trợ?</b>
-        <span>Liên hệ phòng đào tạo</span>
-        <button>Liên hệ ngay</button>
-      </div>
     </aside>
   )
 }

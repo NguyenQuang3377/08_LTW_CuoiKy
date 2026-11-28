@@ -25,6 +25,17 @@
 
 Trang admin `/admin/exams` nhóm đề thi theo môn học; hệ thống không phân loại theo lớp.
 
+## Import đề thi từ trang quản trị
+
+Trong trang admin, mở **Đề thi theo môn** và chọn **Import đề từ Excel**. Chọn môn học, nhập tên/mã đề, thời lượng, lịch thi và file `.xlsx` (tối đa 10 MB). Mỗi file tạo một đề thi; tất cả câu hỏi đọc được từ file sẽ được gắn với môn đã chọn.
+
+File cần có sheet `Câu hỏi` và dùng một trong hai định dạng tiêu đề đang dùng trong các file seed:
+
+- Triết học: `STT`, `Chương`, `Chủ đề`, `Câu hỏi`, `A`, `B`, `C`, `D`, `Đáp án`, `Giải thích`.
+- Toán: `STT`, `Chủ đề`, `Câu hỏi`, `A`, `B`, `C`, `D`, `Đáp án đúng`, `Bạn chọn (A/B/C/D)`, `Kết quả`, `Giải thích`.
+
+Đáp án đúng ghi bằng chữ cái `A`, `B`, `C`, `D`; có thể nhập nhiều đáp án, phân tách bằng dấu phẩy, chấm phẩy, dấu gạch chéo hoặc khoảng trắng.
+
 ## Triển khai Render + MongoDB Atlas
 
 `render.yaml` định nghĩa một API Node service và một static frontend. Workspace cần được đẩy lên một GitHub repository **private** trước khi tạo Blueprint trên Render. Không commit `.env`, MongoDB URI hay secrets.
