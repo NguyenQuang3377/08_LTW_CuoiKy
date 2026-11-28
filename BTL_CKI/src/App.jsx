@@ -2,10 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import AuthProvider from './context/AuthProvider'
 import AuthPage from './pages/AuthPage'
-import AdminDashboard, { AdminExamCatalog, SubjectManager } from './pages/AdminPages'
+import AdminDashboard, { AdminExamCatalog, SubjectManager, TrashManager } from './pages/AdminPages'
 import NotFound from './pages/NotFound'
 import { ExamList, ExamRoom, History, StudentDashboard } from './pages/StudentPages'
-import { QuestionManager, TeacherDashboard } from './pages/TeacherPages'
+import { ExamManager, QuestionManager, TeacherDashboard, TeacherResults } from './pages/TeacherPages'
 import './App.css'
 import './styles/ux-refresh.css'
 
@@ -23,11 +23,12 @@ export default function App() {
           <Route path="/student/exam/:id" element={<ProtectedRoute role="student"><ExamRoom /></ProtectedRoute>} />
           <Route path="/teacher" element={<ProtectedRoute role="teacher"><TeacherDashboard /></ProtectedRoute>} />
           <Route path="/teacher/questions" element={<ProtectedRoute role="teacher"><QuestionManager /></ProtectedRoute>} />
-          <Route path="/teacher/exams" element={<ProtectedRoute role="teacher"><ExamList /></ProtectedRoute>} />
-          <Route path="/teacher/results" element={<ProtectedRoute role="teacher"><TeacherDashboard /></ProtectedRoute>} />
+          <Route path="/teacher/exams" element={<ProtectedRoute role="teacher"><ExamManager /></ProtectedRoute>} />
+          <Route path="/teacher/results" element={<ProtectedRoute role="teacher"><TeacherResults /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>} />
           <Route path="/admin/users" element={<ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>} />
           <Route path="/admin/subjects" element={<ProtectedRoute role="admin"><SubjectManager /></ProtectedRoute>} />
+          <Route path="/admin/trash" element={<ProtectedRoute role="admin"><TrashManager /></ProtectedRoute>} />
           <Route path="/admin/exams" element={<ProtectedRoute role="admin"><AdminExamCatalog /></ProtectedRoute>} />
           <Route path="*" element={<NotFound />} />
         </Routes>

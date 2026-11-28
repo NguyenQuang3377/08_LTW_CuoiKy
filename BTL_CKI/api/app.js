@@ -6,9 +6,12 @@ import questionRoutes from './routes/questionRoutes.js'
 import examRoutes from './routes/examRoutes.js'
 import submissionRoutes from './routes/submissionRoutes.js'
 import subjectRoutes from './routes/subjectRoutes.js'
+import userRoutes from './routes/userRoutes.js'
+import trashRoutes from './routes/trashRoutes.js'
 import mongoose from 'mongoose'
 
 const app = express()
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1)
 const configuredOrigins = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map(origin => origin.trim()).filter(Boolean)
   : []
@@ -41,6 +44,8 @@ app.use('/api/questions', questionRoutes)
 app.use('/api/exams', examRoutes)
 app.use('/api/submissions', submissionRoutes)
 app.use('/api/subjects', subjectRoutes)
+app.use('/api/users', userRoutes)
+app.use('/api/trash', trashRoutes)
 
 app.use((error, req, res, next) => {
   console.error(error)

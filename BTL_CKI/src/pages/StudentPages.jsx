@@ -15,6 +15,18 @@ import formatTime from '../function/utils/formatTime'
 export function StudentDashboard() {
   const { exams, loading, error } = useActiveExams()
   const { user } = useAuth()
+  const [summary, setSummary] = useState({ completed: 0, average: 0, totalMinutes: 0 })
+  const [summaryLoading, setSummaryLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    apiRequest('/api/submissions/mine/summary')
+      .then(result => { if (active) setSummary(result) })
+      .catch(() => {})
+      .finally(() => { if (active) setSummaryLoading(false) })
+    return () => { active = false }
+  }, [])
+
   return (
     <Shell title="Tổng quan">
       <section className="dashboard-hero">
@@ -28,9 +40,9 @@ export function StudentDashboard() {
       </section>
       <section className="stats-grid">
         <StatCard icon="▣" value={loading ? '…' : exams.length} label="Kỳ thi đang mở" tone="blue" />
-        <StatCard icon="✓" value="—" label="Bài đã hoàn thành" tone="green" />
-        <StatCard icon="★" value="—" label="Điểm trung bình" tone="orange" />
-        <StatCard icon="◷" value="—" label="Tổng thời gian thi" tone="purple" />
+        <StatCard icon="✓" value={summaryLoading ? '…' : summary.completed} label="Bài đã hoàn thành" tone="green" />
+        <StatCard icon="★" value={summaryLoading ? '…' : summary.average.toFixed(1)} label="Điểm trung bình" tone="orange" />
+        <StatCard icon="◷" value={summaryLoading ? '…' : `${summary.totalMinutes} phút`} label="Tổng thời gian thi" tone="purple" />
       </section>
       <section className="section-head">
         <div><p className="eyebrow">DÀNH CHO BẠN</p><h2>Kỳ thi sắp diễn ra</h2></div>
@@ -120,9 +132,9 @@ function ExamSession({ id, session }) {
         method: 'POST',
         body: JSON.stringify({
           isAutoSubmitted,
-          answers: Object.entries(answers).map(([questionId, optionIndex]) => ({
+          answers: Object.entries(answers).map(([questionId, selected]) => ({
             questionId,
-            selectedOptions: [optionIndex],
+            selectedOptions: Array.isArray(selected) ? selected : [selected],
           })),
         }),
       })
@@ -170,12 +182,26 @@ function ExamSession({ id, session }) {
         <main className="question-pane">
           <div className="question-toolbar"><span>Câu {index + 1} / {questions.length}</span><button onClick={() => dispatch({ type: 'clear', questionId: question._id })}>Xóa lựa chọn</button></div>
           <h2>{question.content}</h2>
-          <div className="options">{question.options.map((option, optionIndex) => (
-            <label key={option} className={answers[question._id] === optionIndex ? 'selected' : ''}>
-              <input type="radio" name={`q-${question._id}`} checked={answers[question._id] === optionIndex} onChange={() => dispatch({ type: 'set', questionId: question._id, optionIndex })} />
+          <div className="options">{question.options.map((option, optionIndex) => {
+            const selected = question.type === 'multiple'
+              ? (answers[question._id] || []).includes(optionIndex)
+              : answers[question._id] === optionIndex
+            return (
+            <label key={option} className={selected ? 'selected' : ''}>
+              <input
+                type={question.type === 'multiple' ? 'checkbox' : 'radio'}
+                name={`q-${question._id}`}
+                checked={selected}
+                onChange={() => dispatch({
+                  type: question.type === 'multiple' ? 'toggle' : 'set',
+                  questionId: question._id,
+                  optionIndex,
+                })}
+              />
               <span className="option-letter">{String.fromCharCode(65 + optionIndex)}</span><span>{option}</span>
             </label>
-          ))}</div>
+            )
+          })}</div>
           <div className="question-actions"><button className="secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>← Câu trước</button><button className="primary" disabled={index === questions.length - 1} onClick={() => setIndex(index + 1)}>Câu tiếp theo →</button></div>
         </main>
         <aside className="submit-panel">

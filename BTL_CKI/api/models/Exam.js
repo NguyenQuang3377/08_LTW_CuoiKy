@@ -11,6 +11,13 @@ const examSchema = new mongoose.Schema({
   maxAttempts: Number,
   isShuffled: Boolean,
   questions: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Question' }],
+  deletedAt: { type: Date, default: null },
+  deletionBatchId: { type: mongoose.Schema.Types.ObjectId, default: null },
 }, { timestamps: true })
+
+examSchema.index(
+  { deletedAt: 1 },
+  { expireAfterSeconds: 30 * 24 * 60 * 60, partialFilterExpression: { deletedAt: { $type: 'date' } } },
+)
 
 export default mongoose.models.Exam || mongoose.model('Exam', examSchema)

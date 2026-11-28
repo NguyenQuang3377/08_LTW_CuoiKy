@@ -1,5 +1,8 @@
 import { Router } from 'express'
+import mongoose from 'mongoose'
+import Exam from '../models/Exam.js'
 import Question from '../models/Question.js'
+import Subject from '../models/Subject.js'
 import auth from '../middleware/auth.js'
 
 const router = Router()
@@ -7,7 +10,7 @@ const router = Router()
 router.get('/', auth(['teacher', 'admin']), async (req, res, next) => {
   try {
     const { subjectId, difficulty, search, page = 1, limit = 20 } = req.query
-    const filter = {}
+    const filter = { deletedAt: null }
     if (subjectId) filter.subjectId = subjectId
     if (difficulty) filter.difficulty = difficulty
     if (search) filter.content = { $regex: search, $options: 'i' }
@@ -21,6 +24,9 @@ router.get('/', auth(['teacher', 'admin']), async (req, res, next) => {
 
 router.post('/', auth(['teacher', 'admin']), async (req, res, next) => {
   try {
+    if (req.body.subjectId && !await Subject.exists({ _id: req.body.subjectId, deletedAt: null })) {
+      return res.status(400).json({ message: 'Môn học không tồn tại hoặc đang ở Thùng rác' })
+    }
     const question = await Question.create(req.body)
     res.status(201).json(question)
   } catch (error) {
@@ -30,7 +36,14 @@ router.post('/', auth(['teacher', 'admin']), async (req, res, next) => {
 
 router.put('/:id', auth(['teacher', 'admin']), async (req, res, next) => {
   try {
-    const question = await Question.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true })
+    if (req.body.subjectId && !await Subject.exists({ _id: req.body.subjectId, deletedAt: null })) {
+      return res.status(400).json({ message: 'Môn học không tồn tại hoặc đang ở Thùng rác' })
+    }
+    const question = await Question.findOneAndUpdate(
+      { _id: req.params.id, deletedAt: null },
+      req.body,
+      { new: true, runValidators: true },
+    )
     if (!question) return res.status(404).json({ message: 'Không tìm thấy câu hỏi' })
     res.json(question)
   } catch (error) {
@@ -40,7 +53,18 @@ router.put('/:id', auth(['teacher', 'admin']), async (req, res, next) => {
 
 router.delete('/:id', auth(['teacher', 'admin']), async (req, res, next) => {
   try {
-    await Question.findByIdAndDelete(req.params.id)
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'ID câu hỏi không hợp lệ' })
+    }
+    const question = await Question.findOne({ _id: req.params.id, deletedAt: null })
+    if (!question) return res.status(404).json({ message: 'Không tìm thấy câu hỏi' })
+    const isUsed = await Exam.exists({ questions: question._id, deletedAt: null })
+    if (isUsed) {
+      return res.status(409).json({ message: 'Câu hỏi đang được đề thi sử dụng; hãy chuyển đề thi vào Thùng rác trước' })
+    }
+    question.deletedAt = new Date()
+    question.deletionBatchId = new mongoose.Types.ObjectId()
+    await question.save()
     res.status(204).send()
   } catch (error) {
     next(error)

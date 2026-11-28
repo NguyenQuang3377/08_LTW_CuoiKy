@@ -1,10 +1,139 @@
 import { Router } from 'express'
+import mongoose from 'mongoose'
 import Exam from '../models/Exam.js'
 import Question from '../models/Question.js'
 import Submission from '../models/Submission.js'
 import auth from '../middleware/auth.js'
 
 const router = Router()
+
+router.get('/mine/summary', auth('student'), async (req, res, next) => {
+  try {
+    const studentId = new mongoose.Types.ObjectId(req.user.sub)
+    const filter = { studentId, status: 'submitted' }
+    const [summary, submissions] = await Promise.all([
+      Submission.aggregate([
+        { $match: filter },
+        {
+          $group: {
+            _id: null,
+            completed: { $sum: 1 },
+            average: { $avg: '$score' },
+            totalCorrect: { $sum: '$totalCorrect' },
+            totalMinutes: { $sum: { $ifNull: ['$durationMinutes', 0] } },
+          },
+        },
+      ]),
+      Submission.find(filter).populate('examId', 'durationMinutes').select('durationMinutes').lean(),
+    ])
+    let totalMinutes = 0
+    submissions.forEach(submission => {
+      totalMinutes += submission.durationMinutes || submission.examId?.durationMinutes || 0
+    })
+    const result = summary[0] || { completed: 0, average: 0, totalCorrect: 0 }
+    res.json({
+      completed: result.completed,
+      average: Math.round((result.average || 0) * 100) / 100,
+      totalMinutes,
+    })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/results', auth(['teacher', 'admin']), async (req, res, next) => {
+  try {
+    const filter = { status: 'submitted' }
+    if (req.query.examId && mongoose.isValidObjectId(req.query.examId)) {
+      filter.examId = new mongoose.Types.ObjectId(req.query.examId)
+    }
+    const submissions = await Submission.find(filter)
+      .populate('studentId', 'username')
+      .populate('examId', 'title examCode totalQuestions')
+      .sort({ submittedAt: -1 })
+      .limit(500)
+    const data = submissions.map(submission => ({
+      _id: submission._id,
+      username: submission.studentId?.username || 'Học sinh',
+      examTitle: submission.examId?.title || 'Bài thi',
+      examCode: submission.examId?.examCode || '',
+      totalQuestions: submission.examId?.totalQuestions || 0,
+      totalCorrect: submission.totalCorrect || 0,
+      score: submission.score || 0,
+      submittedAt: submission.submittedAt,
+      isAutoSubmitted: Boolean(submission.isAutoSubmitted),
+    }))
+    const scores = data.map(item => item.score)
+    res.json({
+      data,
+      summary: {
+        count: scores.length,
+        average: scores.length ? scores.reduce((total, score) => total + score, 0) / scores.length : 0,
+        highest: scores.length ? Math.max(...scores) : 0,
+        lowest: scores.length ? Math.min(...scores) : 0,
+      },
+    })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/summary', auth(['teacher', 'admin']), async (req, res, next) => {
+  try {
+    const [questionCount, examCount, overview, distribution, recent] = await Promise.all([
+      Question.countDocuments({ deletedAt: null }),
+      Exam.countDocuments({ deletedAt: null }),
+      Submission.aggregate([
+        { $match: { status: 'submitted' } },
+        { $group: { _id: null, count: { $sum: 1 }, average: { $avg: '$score' } } },
+      ]),
+      Submission.aggregate([
+        { $match: { status: 'submitted' } },
+        {
+          $bucket: {
+            groupBy: '$score',
+            boundaries: [0, 5, 7, 8, 9, 11],
+            default: 'other',
+            output: { count: { $sum: 1 } },
+          },
+        },
+      ]),
+      Submission.find({ status: 'submitted' })
+        .populate('studentId', 'username')
+        .populate('examId', 'title')
+        .sort({ submittedAt: -1 })
+        .limit(5),
+    ])
+    const buckets = [
+      { range: '0-5', count: 0 },
+      { range: '5-7', count: 0 },
+      { range: '7-8', count: 0 },
+      { range: '8-9', count: 0 },
+      { range: '9-10', count: 0 },
+    ]
+    distribution.forEach((bucket, index) => {
+      if (buckets[index]) buckets[index].count = bucket.count
+    })
+    const studentCount = await Submission.distinct('studentId', { status: 'submitted' })
+    res.json({
+      questionCount,
+      examCount,
+      studentCount: studentCount.length,
+      submissionCount: overview[0]?.count || 0,
+      average: Math.round((overview[0]?.average || 0) * 100) / 100,
+      distribution: buckets,
+      recent: recent.map(submission => ({
+        _id: submission._id,
+        username: submission.studentId?.username || 'Học sinh',
+        examTitle: submission.examId?.title || 'Bài thi',
+        score: submission.score,
+        submittedAt: submission.submittedAt,
+      })),
+    })
+  } catch (error) {
+    next(error)
+  }
+})
 
 router.get('/:id/review', auth('student'), async (req, res, next) => {
   try {
