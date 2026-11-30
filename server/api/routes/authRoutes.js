@@ -97,7 +97,7 @@ router.post('/login', async (req, res, next) => {
     })
     res.json({
       token,
-      user: { id: user._id, username: user.username, email: user.email, role: user.role, isOwner },
+      user: { id: user._id, username: user.username, role: user.role, isOwner },
     })
   } catch (error) {
     next(error)
@@ -114,7 +114,6 @@ router.post('/owner-login', ownerLoginLimiter, (req, res) => {
     username: 'Chủ sở hữu',
     name: 'Chủ sở hữu',
     initials: 'CSH',
-    email: '',
     role: 'admin',
     isOwner: true,
   }

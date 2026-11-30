@@ -18,13 +18,7 @@ try {
 
   const indexes = await users.indexes()
   const emailIndex = indexes.find(index => index.key.email === 1)
-  if (emailIndex && (!emailIndex.unique || emailIndex.partialFilterExpression?.email?.$type !== 'string')) {
-    await users.dropIndex(emailIndex.name)
-  }
-  await users.createIndex(
-    { email: 1 },
-    { unique: true, partialFilterExpression: { email: { $type: 'string' } }, name: 'email_1' },
-  )
+  if (emailIndex) await users.dropIndex(emailIndex.name)
 
   const usernameIndex = indexes.find(index => index.key.username === 1)
   if (usernameIndex && !usernameIndex.unique) await users.dropIndex(usernameIndex.name)

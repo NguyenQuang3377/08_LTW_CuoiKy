@@ -42,7 +42,7 @@ router.get('/', auth(['teacher', 'admin']), async (req, res, next) => {
   }
 })
 
-router.post('/', auth('admin'), async (req, res, next) => {
+router.post('/', auth(['teacher', 'admin']), async (req, res, next) => {
   try {
     const subject = normalizeSubject(req.body)
     if (!subject.subjectCode || !subject.subjectName) {

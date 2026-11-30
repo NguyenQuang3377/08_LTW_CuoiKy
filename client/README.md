@@ -12,17 +12,19 @@
 6. Kiểm tra API/DB tại `http://localhost:5000/api/health`.
 7. Để nạp 200 câu Triết học và 5 đề, chạy từ `server/`: `npm run seed:philosophy -- "đường-dẫn-tới-file.xlsx"`.
 8. Để nạp 200 câu Toán cao cấp và 5 đề, chạy từ `server/`: `npm run seed:math -- "C:\Users\Hp\Downloads\200_cau_trac_nghiem_toan_cao_cap.xlsx"`. Cả hai lệnh seed có thể chạy lại mà không tạo dữ liệu trùng.
-9. Học sinh và giáo viên có thể tự đăng ký bằng tên tài khoản (ít nhất 8 ký tự) và mật khẩu (ít nhất 8 ký tự, có số và ký tự đặc biệt); không cần email. Vai trò quản trị không thể tự đăng ký.
+9. Học sinh và giáo viên có thể tự đăng ký bằng tên tài khoản (ít nhất 8 ký tự) và mật khẩu (ít nhất 8 ký tự, có số và ký tự đặc biệt). Vai trò quản trị không thể tự đăng ký.
 
 Đăng nhập thông thường không hiển thị hoặc gửi khóa admin. Chủ sở hữu vào trang riêng `/owner-access` và chỉ cần nhập khóa từ biến môi trường; trang này không có liên kết trong giao diện công khai. API kiểm tra khóa rồi ký JWT admin ngắn hạn, đồng thời từ chối các JWT admin không có claim owner. Khóa không được nhúng vào frontend; URL riêng chỉ là phân tách giao diện, không thay thế xác thực phía API.
 
 Trang admin `/admin/exams` nhóm đề thi theo môn học; hệ thống không phân loại theo lớp.
 
-## Import đề thi từ trang quản trị
+## Nhập câu hỏi vào ngân hàng
 
-Trong trang admin, mở **Đề thi theo môn** và chọn **Import đề từ Excel**. Chọn môn học, nhập tên/mã đề, thời lượng, lịch thi và file `.xlsx` (tối đa 10 MB). Mỗi file tạo một đề thi; tất cả câu hỏi đọc được từ file sẽ được gắn với môn đã chọn.
+Trong trang giảng viên, mở **Ngân hàng câu hỏi**, chọn môn học rồi nhập file CSV hoặc Excel. Câu hỏi được thêm vào ngân hàng; giảng viên tạo đề riêng từ ngân hàng này.
 
-File cần có sheet `Câu hỏi` và dùng một trong hai định dạng tiêu đề đang dùng trong các file seed:
+CSV cần có các cột `Câu hỏi`, `A`, `B`, `C`, `D`, `Đáp án đúng`; có thể thêm `Độ khó`, `Loại`, `Giải thích`.
+
+Excel `.xlsx` cần có sheet `Câu hỏi` và dùng một trong hai định dạng tiêu đề đang dùng trong các file seed:
 
 - Triết học: `STT`, `Chương`, `Chủ đề`, `Câu hỏi`, `A`, `B`, `C`, `D`, `Đáp án`, `Giải thích`.
 - Toán: `STT`, `Chủ đề`, `Câu hỏi`, `A`, `B`, `C`, `D`, `Đáp án đúng`, `Bạn chọn (A/B/C/D)`, `Kết quả`, `Giải thích`.
@@ -31,7 +33,7 @@ File cần có sheet `Câu hỏi` và dùng một trong hai định dạng tiêu
 
 ## Ngân hàng câu hỏi và phòng thi
 
-- Giáo viên lọc ngân hàng câu hỏi theo môn, độ khó hoặc nội dung; có thể nhập file CSV UTF-8 sau khi chọn môn học. CSV cần có các cột `Câu hỏi`, `A`, `B`, `C`, `D`, `Đáp án đúng`; có thể thêm `Độ khó`, `Loại`, `Giải thích`. Đáp án dùng chữ cái A-D, độ khó dùng `easy`/`medium`/`hard` hoặc Dễ/Trung bình/Khó.
+- Giáo viên lọc ngân hàng câu hỏi theo môn, độ khó hoặc nội dung; có thể nhập file CSV UTF-8 hoặc Excel `.xlsx` sau khi chọn môn học. CSV cần có các cột `Câu hỏi`, `A`, `B`, `C`, `D`, `Đáp án đúng`; có thể thêm `Độ khó`, `Loại`, `Giải thích`. Excel cần có sheet `Câu hỏi` theo một trong các mẫu bên dưới. Đáp án dùng chữ cái A-D, độ khó dùng `easy`/`medium`/`hard` hoặc Dễ/Trung bình/Khó.
 - Học sinh hoặc giảng viên chọn đúng vai trò khi đăng nhập; học sinh có thể vào đề đang mở bằng mã đề.
 - Trong phòng thi, thứ tự câu hỏi và đáp án được xáo trộn theo từng lượt thi; lựa chọn và câu cần xem lại được lưu ở trình duyệt để khôi phục khi tải lại trang.
 - Bảng điểm giáo viên được phân trang và cho sắp xếp theo điểm hoặc thời gian nộp; số liệu tổng hợp được tính trên máy chủ.

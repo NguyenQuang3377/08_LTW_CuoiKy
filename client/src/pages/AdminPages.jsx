@@ -120,7 +120,7 @@ export default function AdminDashboard() {
             : displayedAccounts.length
               ? displayedAccounts.map(account => (
               <tr key={account._id}>
-                <td><strong>{account.username}</strong><small>{account.email || 'Không có email'}</small></td>
+                <td><strong>{account.username}</strong></td>
                 <td>{account.role === 'student' ? 'Sinh viên' : account.role === 'teacher' ? 'Giảng viên' : 'Quản trị'}</td>
                 <td><span className={`status ${account.status === 'locked' ? 'closed' : 'active'}`}>{account.status === 'locked' ? 'Bị khóa' : 'Hoạt động'}</span></td>
                 <td>
@@ -387,20 +387,6 @@ export function AdminExamCatalog() {
   const [subjects, setSubjects] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
-  const [showImport, setShowImport] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [importFile, setImportFile] = useState(null)
-  const [importForm, setImportForm] = useState({
-    title: '',
-    examCode: '',
-    subjectId: '',
-    durationMinutes: 60,
-    startTime: '',
-    endTime: '',
-    maxAttempts: 1,
-    isShuffled: true,
-  })
 
   useEffect(() => {
     let active = true
@@ -435,57 +421,13 @@ export function AdminExamCatalog() {
     groupedExams.get(groupId).exams.push(exam)
   })
 
-  async function importExam(event) {
-    event.preventDefault()
-    setError('')
-    setSuccess('')
-    if (!importFile) {
-      setError('Vui lòng chọn file Excel.')
-      return
-    }
-    if (!importFile.name.toLowerCase().endsWith('.xlsx') || importFile.size > 10 * 1024 * 1024) {
-      setError('Chỉ nhận file .xlsx có dung lượng tối đa 10 MB.')
-      return
-    }
-
-    setImporting(true)
-    try {
-      const metadata = {
-        ...importForm,
-        startTime: new Date(importForm.startTime).toISOString(),
-        endTime: new Date(importForm.endTime).toISOString(),
-      }
-      const query = new URLSearchParams({ metadata: JSON.stringify(metadata) })
-      const result = await apiRequest(`/api/exams/import?${query}`, {
-        method: 'POST',
-        body: importFile,
-        headers: { 'Content-Type': 'application/octet-stream' },
-      })
-      setExams(current => [result.exam, ...current])
-      setSuccess(`Đã tạo đề thi và nhập ${result.importedQuestions} câu hỏi vào môn học đã chọn.`)
-      setShowImport(false)
-      setImportFile(null)
-      setImportForm(current => ({ ...current, title: '', examCode: '' }))
-    } catch (requestError) {
-      setError(requestError.message)
-    } finally {
-      setImporting(false)
-    }
-  }
-
   return (
     <Shell title="Đề thi theo môn">
       <AdminStatsNav />
       <section className="toolbar">
         <div><p className="eyebrow">NGÂN HÀNG ĐỀ THI</p><h2>Danh sách đề thi</h2><p>Đề thi được phân nhóm theo môn học.</p></div>
-        <button className="primary" disabled={!subjects.length} onClick={() => {
-          setError('')
-          setImportForm(current => ({ ...current, subjectId: current.subjectId || subjects[0]?._id || '' }))
-          setShowImport(true)
-        }}>+ Import đề từ Excel</button>
       </section>
       {error && <p className="login-error" role="alert">{error}</p>}
-      {success && <p className="success-message" role="status">{success}</p>}
       {loading && <p>Đang tải danh sách đề thi...</p>}
       {!loading && !error && !groupedExams.size && <div className="table-card empty-exam-catalog">Chưa có môn học nào trong hệ thống.</div>}
       <div className="subject-exam-groups">
@@ -507,39 +449,6 @@ export function AdminExamCatalog() {
           </section>
         ))}
       </div>
-      {showImport && (
-        <div className="modal-backdrop">
-          <form className="modal exam-import-modal" onSubmit={importExam}>
-            <p className="eyebrow">NHẬP ĐỀ THI</p>
-            <h2>Import đề từ Excel</h2>
-            <p>File cần có sheet “Câu hỏi” theo mẫu Toán hoặc Triết hiện có. Các câu hỏi được thêm vào môn đã chọn.</p>
-            <label>Môn học
-              <select value={importForm.subjectId} onChange={event => setImportForm({ ...importForm, subjectId: event.target.value })} required>
-                <option value="">Chọn môn học</option>
-                {subjects.map(subject => <option key={subject._id} value={subject._id}>{subject.subjectName}</option>)}
-              </select>
-            </label>
-            <label>Tên đề thi<input value={importForm.title} onChange={event => setImportForm({ ...importForm, title: event.target.value })} required /></label>
-            <label>Mã đề<input value={importForm.examCode} onChange={event => setImportForm({ ...importForm, examCode: event.target.value })} required /></label>
-            <div className="form-row">
-              <label>Thời lượng (phút)<input type="number" min="1" value={importForm.durationMinutes} onChange={event => setImportForm({ ...importForm, durationMinutes: event.target.value })} required /></label>
-              <label>Số lượt thi<input type="number" min="1" value={importForm.maxAttempts} onChange={event => setImportForm({ ...importForm, maxAttempts: event.target.value })} required /></label>
-            </div>
-            <div className="form-row">
-              <label>Thời gian mở<input type="datetime-local" value={importForm.startTime} onChange={event => setImportForm({ ...importForm, startTime: event.target.value })} required /></label>
-              <label>Thời gian đóng<input type="datetime-local" value={importForm.endTime} onChange={event => setImportForm({ ...importForm, endTime: event.target.value })} required /></label>
-            </div>
-            <label><input type="checkbox" checked={importForm.isShuffled} onChange={event => setImportForm({ ...importForm, isShuffled: event.target.checked })} /> Đảo thứ tự câu hỏi</label>
-            <label>File Excel (.xlsx, tối đa 10 MB)
-              <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={event => setImportFile(event.target.files?.[0] || null)} required />
-            </label>
-            <div className="modal-actions">
-              <button type="button" className="secondary" disabled={importing} onClick={() => setShowImport(false)}>Hủy</button>
-              <button className="primary" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập và tạo đề'}</button>
-            </div>
-          </form>
-        </div>
-      )}
     </Shell>
   )
 }
