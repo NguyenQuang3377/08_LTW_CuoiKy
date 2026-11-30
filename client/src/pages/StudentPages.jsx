@@ -147,7 +147,7 @@ function ExamSession({ id, session }) {
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
   const seconds = useTimer(
-    Math.max(0, exam.duration * 60 - Math.floor((Date.now() - new Date(startTime).getTime()) / 1000)),
+    new Date(startTime).getTime() + exam.duration * 60 * 1000,
     () => { void submit(true) },
   )
 
@@ -226,13 +226,18 @@ function ExamSession({ id, session }) {
           {tabWarning && <p className="login-error" role="status">{tabWarning}</p>}
           <div className="question-toolbar">
             <span>Câu {index + 1} / {questions.length}</span>
-            <div>
-              <button type="button" className="secondary small" aria-pressed={markedQuestions.includes(question._id)} onClick={() => setMarkedQuestions(current => current.includes(question._id) ? current.filter(id => id !== question._id) : [...current, question._id])}>
-                {markedQuestions.includes(question._id) ? 'Bỏ đánh dấu xem lại' : 'Đánh dấu xem lại'}
-              </button>
-              <button type="button" onClick={() => dispatch({ type: 'clear', questionId: question._id })}>Xóa lựa chọn</button>
-            </div>
+            <button type="button" onClick={() => dispatch({ type: 'clear', questionId: question._id })}>Xóa lựa chọn</button>
           </div>
+          <label className="question-review-toggle">
+            <input
+              type="checkbox"
+              checked={markedQuestions.includes(question._id)}
+              onChange={() => setMarkedQuestions(current => current.includes(question._id)
+                ? current.filter(id => id !== question._id)
+                : [...current, question._id])}
+            />
+            <span>Đánh dấu xem lại</span>
+          </label>
           <h2>{question.content}</h2>
           <div className="options">{question.options.map((option, optionIndex) => {
             const selected = question.type === 'multiple'

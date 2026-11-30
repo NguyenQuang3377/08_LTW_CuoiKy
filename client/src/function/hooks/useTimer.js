@@ -1,22 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
 
-export default function useTimer(initialSeconds, onExpire) {
-  const [seconds, setSeconds] = useState(initialSeconds)
+export default function useTimer(deadline, onExpire) {
+  const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((deadline - Date.now()) / 1000)))
   const expireRef = useRef(onExpire)
+  const expiredRef = useRef(false)
 
   useEffect(() => { expireRef.current = onExpire }, [onExpire])
 
   useEffect(() => {
-    const timer = setInterval(() => setSeconds(value => {
-      if (value === 0) return 0
-      if (value <= 1) {
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+      setSeconds(remaining)
+      if (remaining === 0 && !expiredRef.current) {
+        expiredRef.current = true
         expireRef.current?.()
-        return 0
       }
-      return value - 1
-    }), 1000)
+    }
+
+    update()
+    const timer = setInterval(update, 1000)
     return () => clearInterval(timer)
-  }, [])
+  }, [deadline])
 
   return seconds
 }

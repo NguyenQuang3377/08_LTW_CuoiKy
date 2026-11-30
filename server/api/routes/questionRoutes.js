@@ -1,9 +1,11 @@
 import express, { Router } from 'express'
+import { Buffer } from 'node:buffer'
 import mongoose from 'mongoose'
 import Exam from '../models/Exam.js'
 import Question from '../models/Question.js'
 import Subject from '../models/Subject.js'
 import auth from '../middleware/auth.js'
+import readExamWorkbook from '../utils/readExamWorkbook.js'
 import readQuestionCsv from '../utils/readQuestionCsv.js'
 
 const router = Router()
@@ -27,6 +29,40 @@ router.post('/import-csv', auth(['teacher', 'admin']), express.text({ type: ['te
     return next(error)
   }
 })
+
+router.post(
+  '/import-excel',
+  auth(['teacher', 'admin']),
+  express.raw({
+    type: ['application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    limit: '10mb',
+  }),
+  async (req, res, next) => {
+    try {
+      if (!Buffer.isBuffer(req.body)) {
+        return res.status(400).json({ message: 'Không nhận được file Excel hợp lệ.' })
+      }
+      if (!mongoose.isValidObjectId(req.query.subjectId)) {
+        return res.status(400).json({ message: 'Vui lòng chọn môn học hợp lệ.' })
+      }
+      const subject = await Subject.findOne({ _id: req.query.subjectId, deletedAt: null })
+      if (!subject) return res.status(400).json({ message: 'Môn học không tồn tại hoặc đang ở Thùng rác.' })
+
+      let questions
+      try {
+        questions = await readExamWorkbook(req.body, subject.subjectName)
+      } catch (error) {
+        return res.status(400).json({ message: error.message || 'Không thể đọc file Excel.' })
+      }
+      const imported = await Question.insertMany(
+        questions.map(question => ({ ...question, subjectId: subject._id })),
+      )
+      return res.status(201).json({ imported: imported.length })
+    } catch (error) {
+      return next(error)
+    }
+  },
+)
 
 router.get('/', auth(['teacher', 'admin']), async (req, res, next) => {
   try {

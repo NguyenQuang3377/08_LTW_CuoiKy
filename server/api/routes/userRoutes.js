@@ -19,7 +19,7 @@ router.get('/', async (req, res, next) => {
 
     const [data, total] = await Promise.all([
       User.find(filter)
-        .select('username email role status createdAt')
+        .select('username role status createdAt')
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit),
@@ -41,7 +41,7 @@ router.put('/:id/status', async (req, res, next) => {
       req.params.id,
       { status },
       { new: true, runValidators: true },
-    ).select('username email role status')
+    ).select('username role status')
     if (!user) return res.status(404).json({ message: 'Không tìm thấy tài khoản' })
     res.json(user)
   } catch (error) {

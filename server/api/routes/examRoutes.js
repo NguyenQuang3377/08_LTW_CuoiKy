@@ -1,12 +1,10 @@
 import express, { Router } from 'express'
-import { Buffer } from 'node:buffer'
 import mongoose from 'mongoose'
 import Exam from '../models/Exam.js'
 import Question from '../models/Question.js'
 import Subject from '../models/Subject.js'
 import Submission from '../models/Submission.js'
 import auth from '../middleware/auth.js'
-import readExamWorkbook from '../utils/readExamWorkbook.js'
 
 const router = Router()
 
@@ -58,88 +56,6 @@ router.get('/', auth(['teacher', 'admin']), async (req, res, next) => {
     next(error)
   }
 })
-
-router.post(
-  '/import',
-  auth('admin'),
-  express.raw({
-    type: ['application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-    limit: '10mb',
-  }),
-  async (req, res, next) => {
-    try {
-      if (!Buffer.isBuffer(req.body)) {
-        return res.status(400).json({ message: 'Không nhận được file Excel hợp lệ.' })
-      }
-
-      let metadata
-      try {
-        metadata = JSON.parse(String(req.query.metadata || ''))
-      } catch {
-        return res.status(400).json({ message: 'Thông tin đề thi không hợp lệ.' })
-      }
-      if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
-        return res.status(400).json({ message: 'Thông tin đề thi không hợp lệ.' })
-      }
-
-      const title = String(metadata.title || '').trim()
-      const examCode = String(metadata.examCode || '').trim().toUpperCase()
-      const subjectId = metadata.subjectId
-      const durationMinutes = Number(metadata.durationMinutes)
-      const maxAttempts = Number(metadata.maxAttempts)
-      const startTime = new Date(metadata.startTime)
-      const endTime = new Date(metadata.endTime)
-
-      if (!title || !examCode || !mongoose.isValidObjectId(subjectId)) {
-        return res.status(400).json({ message: 'Tên đề, mã đề và môn học là bắt buộc.' })
-      }
-      if (!Number.isInteger(durationMinutes) || durationMinutes < 1
-        || !Number.isInteger(maxAttempts) || maxAttempts < 1
-        || Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime()) || startTime >= endTime) {
-        return res.status(400).json({ message: 'Thời lượng, số lượt hoặc thời gian đề thi không hợp lệ.' })
-      }
-
-      const subject = await Subject.findOne({ _id: subjectId, deletedAt: null })
-      if (!subject) return res.status(400).json({ message: 'Môn học không tồn tại hoặc đang ở Thùng rác.' })
-      if (await Exam.exists({ examCode })) {
-        return res.status(409).json({ message: 'Mã đề đã được sử dụng.' })
-      }
-
-      let questions
-      try {
-        questions = await readExamWorkbook(req.body, subject.subjectName)
-      } catch (error) {
-        return res.status(400).json({ message: error.message || 'Không thể đọc file Excel.' })
-      }
-
-      const importedQuestions = await Question.insertMany(
-        questions.map(question => ({ ...question, subjectId: subject._id })),
-      )
-      try {
-        const exam = await Exam.create({
-          title,
-          examCode,
-          subjectId: subject._id,
-          durationMinutes,
-          totalQuestions: importedQuestions.length,
-          startTime,
-          endTime,
-          maxAttempts,
-          isShuffled: metadata.isShuffled !== false,
-          questions: importedQuestions.map(question => question._id),
-        })
-        await exam.populate({ path: 'subjectId', select: 'subjectCode subjectName', model: Subject })
-        return res.status(201).json({ exam, importedQuestions: importedQuestions.length })
-      } catch (error) {
-        await Question.deleteMany({ _id: { $in: importedQuestions.map(question => question._id) } })
-        if (error?.code === 11000) return res.status(409).json({ message: 'Mã đề đã được sử dụng.' })
-        return next(error)
-      }
-    } catch (error) {
-      return next(error)
-    }
-  },
-)
 
 router.post('/', auth(['teacher', 'admin']), async (req, res, next) => {
   try {

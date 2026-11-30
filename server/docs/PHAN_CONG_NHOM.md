@@ -415,7 +415,6 @@ User
 - username
 - password
 - role
-- email
 ```
 
 ## Subject

@@ -267,11 +267,6 @@ body {
   border-radius: 10px;
 }
 
-.modal.exam-import-modal {
-  max-height: calc(100vh - 40px);
-  overflow-y: auto;
-}
-
 .login-page {
   background: #f7f8fc;
 }
@@ -791,4 +786,30 @@ body {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+.question-review-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.question-review-toggle input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+
+.question-pane h2 {
+  margin-top: 8px;
+}
+
+.exam-form-modal {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
 }

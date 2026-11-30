@@ -110,7 +110,6 @@ export default function AuthPage({ ownerAccess = false }) {
               )}
               <div className="login-options">
                 <label><input type="checkbox" checked={rememberMe} onChange={event => setRememberMe(event.target.checked)} /> Ghi nhớ đăng nhập</label>
-                {!isRegister && <button type="button">Quên mật khẩu?</button>}
               </div>
             </>
           )}

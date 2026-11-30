@@ -20,9 +20,106 @@ Tài liệu phân chia công việc theo bốn nhóm chức năng chính của E
 
 **Routes:** `/login`, `/owner-access`, `/`
 
-**File chính:** `src/pages/AuthPage.jsx`, `src/App.jsx`, `src/context/`, `src/components/ProtectedRoute.jsx`; API liên quan: `api/routes/authRoutes.js`, `api/middleware/auth.js`, `api/config/env.js`.
+**File chính:** [AuthPage.jsx](../../client/src/pages/AuthPage.jsx), [App.jsx](../../client/src/App.jsx), [AuthProvider.jsx](../../client/src/context/AuthProvider.jsx), [ProtectedRoute.jsx](../../client/src/components/ProtectedRoute.jsx); API liên quan: [authRoutes.js](../api/routes/authRoutes.js), [auth.js](../api/middleware/auth.js), [env.js](../api/config/env.js).
 
 **Độ khó: Khó (4/5).** Cần phối hợp frontend và backend, xử lý token, xác thực vai trò và bảo vệ đường dẫn. Lỗi ở phần này có thể ảnh hưởng quyền truy cập toàn hệ thống.
+
+### Luồng hoạt động chi tiết
+
+#### 1. Đăng ký tài khoản học sinh hoặc giáo viên
+
+1. Người dùng chọn **Đăng ký**, nhập tên tài khoản, vai trò, mật khẩu và mật khẩu xác nhận.
+2. `AuthPage.jsx` kiểm tra dữ liệu trước khi gửi: tên tài khoản tối thiểu 8 ký tự; mật khẩu tối thiểu 8 ký tự, có ít nhất một chữ số và một ký tự đặc biệt; hai mật khẩu phải khớp.
+3. Giao diện gửi `POST /api/auth/register`. API kiểm tra lại dữ liệu, chỉ chấp nhận vai trò `student` hoặc `teacher`, và từ chối tên tài khoản đã tồn tại.
+4. Máy chủ băm mật khẩu bằng bcrypt rồi lưu tài khoản; mật khẩu gốc không được lưu vào cơ sở dữ liệu.
+5. Máy chủ tạo JWT chứa mã người dùng, vai trò và cờ chủ sở hữu. Token có hạn 8 giờ, hoặc 30 ngày nếu chọn **Ghi nhớ đăng nhập**.
+6. Giao diện lưu người dùng và token, sau đó chuyển đến trang theo vai trò, ví dụ `/student` hoặc `/teacher`.
+
+#### 2. Đăng nhập thông thường
+
+1. Người dùng chọn vai trò **Học sinh** hoặc **Giảng viên**, rồi gửi tên tài khoản và mật khẩu.
+2. Giao diện gửi `POST /api/auth/login`, kèm vai trò dự kiến. API tìm tài khoản, kiểm tra trạng thái khóa, so sánh mật khẩu với bản băm và xác nhận vai trò.
+3. Nếu thông tin đúng, API cấp JWT. Nếu người dùng chọn ghi nhớ, JWT có hạn 30 ngày; nếu không, hạn 8 giờ. Tên tài khoản có thể được ghi nhớ riêng trên trình duyệt, nhưng mật khẩu không được ghi nhớ.
+4. `AuthProvider` lưu người dùng và token vào `localStorage`; giao diện điều hướng đến trang chính tương ứng với vai trò.
+
+#### 3. Truy cập chủ sở hữu và khu vực quản trị
+
+1. Người quản trị mở `/owner-access` và nhập khóa chủ sở hữu. Trang này không phải luồng đăng ký tài khoản học sinh/giáo viên.
+2. Giao diện gửi `POST /api/auth/owner-login`. Máy chủ so sánh khóa theo cách hạn chế rò rỉ thông tin thời gian xử lý và giới hạn tối đa 5 lần thử thất bại trong 15 phút.
+3. Nếu khóa đúng, máy chủ tạo phiên quản trị chủ sở hữu với vai trò `admin`, `isOwner: true` và JWT có hạn 8 giờ. Luồng này không tạo hoặc tìm tài khoản chủ sở hữu trong cơ sở dữ liệu.
+4. Trình duyệt lưu phiên và chuyển đến `/admin`. Tài khoản có vai trò `admin` nhưng không có `isOwner: true` không được vào khu vực quản trị.
+
+#### 4. Mở trang được bảo vệ và gọi API
+
+1. `AuthProvider` khôi phục người dùng từ `localStorage` khi ứng dụng tải lại nếu trình duyệt còn token.
+2. `ProtectedRoute` kiểm tra người dùng đã đăng nhập và vai trò có khớp với trang không. Chưa đăng nhập thì chuyển đến `/login`; sai vai trò thì chuyển về trang chính của vai trò hiện tại.
+3. Đây là kiểm tra điều hướng ở trình duyệt, không thay thế bảo mật phía máy chủ. Mỗi API request được `apiRequest` gửi kèm `Authorization: Bearer <token>` khi token hiện có.
+4. Middleware `auth` xác minh chữ ký và hạn JWT, chặn token thiếu/hết hạn, kiểm tra vai trò mà endpoint yêu cầu, đồng thời yêu cầu `isOwner: true` đối với quản trị viên.
+5. Chỉ khi kiểm tra phía máy chủ thành công, request mới được chuyển tiếp đến API nghiệp vụ. Khi đăng xuất, `AuthProvider` xóa người dùng và token; tên tài khoản được ghi nhớ có thể còn lại cho lần đăng nhập sau.
+
+#### Sơ đồ tuần tự
+
+<!-- mermaid-checked: every participant uses `participant Id as "Label"`, no \n in aliases/messages/notes, every alt/opt/loop closed by end, no `:` inside any alias -->
+```mermaid
+sequenceDiagram
+    participant User as "Người dùng"
+    participant Web as "React App"
+    participant AuthAPI as "Auth API"
+    participant DB as "MongoDB"
+    participant State as "AuthProvider"
+    participant Router as "ProtectedRoute"
+    participant ApiMW as "API Auth Middleware"
+    participant DataAPI as "API nghiệp vụ"
+
+    User->>Web: Nhập thông tin đăng ký hoặc đăng nhập
+    alt Đăng ký học sinh hoặc giáo viên
+        Web->>AuthAPI: POST /api/auth/register
+        AuthAPI->>DB: Kiểm tra tên tài khoản
+        DB-->>AuthAPI: Tên chưa được sử dụng
+        AuthAPI->>AuthAPI: Kiểm tra dữ liệu và băm mật khẩu
+        AuthAPI->>DB: Tạo tài khoản student hoặc teacher
+        DB-->>AuthAPI: Tài khoản đã tạo
+    else Đăng nhập học sinh hoặc giáo viên
+        Web->>AuthAPI: POST /api/auth/login với vai trò dự kiến
+        AuthAPI->>DB: Tìm tài khoản và kiểm tra trạng thái
+        DB-->>AuthAPI: Tài khoản và bản băm mật khẩu
+        AuthAPI->>AuthAPI: So sánh mật khẩu và kiểm tra vai trò
+    else Truy cập chủ sở hữu
+        Web->>AuthAPI: POST /api/auth/owner-login với khóa chủ sở hữu
+        AuthAPI->>AuthAPI: Giới hạn số lần thử và kiểm tra khóa
+        AuthAPI->>AuthAPI: Tạo phiên admin có isOwner true
+    end
+    AuthAPI-->>Web: Trả về thông tin người dùng và JWT
+    Web->>State: Lưu người dùng và token
+    State-->>Web: Cập nhật trạng thái đăng nhập
+    Web->>Router: Mở trang theo vai trò
+    Router->>Router: Kiểm tra đăng nhập, vai trò và cờ chủ sở hữu
+    alt Vai trò được phép
+        Router-->>Web: Hiển thị trang được bảo vệ
+        Web->>ApiMW: Gọi API kèm Bearer token
+        ApiMW->>ApiMW: Xác minh chữ ký, hạn token và quyền
+        alt Token và quyền hợp lệ
+            ApiMW->>DataAPI: Chuyển request đã xác thực
+            DataAPI-->>Web: Trả về dữ liệu được phép
+        else Token thiếu, hết hạn hoặc sai quyền
+            ApiMW-->>Web: Trả lỗi 401 hoặc 403
+        end
+    else Chưa đăng nhập hoặc sai vai trò
+        Router-->>Web: Chuyển đến đăng nhập hoặc trang theo vai trò
+    end
+```
+
+#### Các nhánh lỗi cần phân biệt
+
+| Tình huống | Kết quả |
+|---|---|
+| Đăng ký thiếu dữ liệu hoặc không đạt quy tắc mật khẩu | API trả `400`; tài khoản không được tạo |
+| Tên tài khoản đã tồn tại | API trả `409` |
+| Sai tên tài khoản hoặc mật khẩu | API trả `401` |
+| Tài khoản bị khóa hoặc đăng nhập sai vai trò | API trả `403` |
+| Sai khóa chủ sở hữu | API trả `401`; sau nhiều lần thử thất bại, giới hạn thử đăng nhập trong 15 phút |
+| API thiếu JWT, JWT sai chữ ký hoặc hết hạn | Middleware trả `401` |
+| JWT hợp lệ nhưng không đủ vai trò, hoặc admin không phải chủ sở hữu | Middleware trả `403` |
 
 ## Thành viên 2 — Chức năng dành cho học sinh
 
