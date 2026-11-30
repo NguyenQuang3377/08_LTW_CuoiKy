@@ -41,7 +41,7 @@ export default function AuthPage({ ownerAccess = false }) {
         : isRegister ? '/api/auth/register' : '/api/auth/login'
       const body = ownerAccess
         ? { ownerKey }
-        : isRegister ? { username, password, role, rememberMe } : { username, password, rememberMe }
+        : isRegister ? { username, password, role, rememberMe } : { username, password, expectedRole: role, rememberMe }
       const result = await apiRequest(path, {
         method: 'POST',
         body: JSON.stringify(body),
@@ -83,14 +83,10 @@ export default function AuthPage({ ownerAccess = false }) {
           ) : (
             <>
               <label>Tên tài khoản<input name="username" autoComplete="username" minLength={isRegister ? 8 : undefined} value={username} onChange={event => setUsername(event.target.value)} required /></label>
-              {isRegister && (
-                <label>Vai trò
-                  <select value={role} onChange={event => setRole(event.target.value)}>
-                    <option value="student">Học sinh</option>
-                    <option value="teacher">Giáo viên</option>
-                  </select>
-                </label>
-              )}
+              <div className="role-tabs" role="group" aria-label="Chọn vai trò">
+                <button type="button" className={role === 'student' ? 'active' : ''} aria-pressed={role === 'student'} onClick={() => setRole('student')}>Học sinh</button>
+                <button type="button" className={role === 'teacher' ? 'active' : ''} aria-pressed={role === 'teacher'} onClick={() => setRole('teacher')}>Giảng viên</button>
+              </div>
               <label>Mật khẩu
                 <div className="password-field">
                   <input name="password" type={showPassword ? 'text' : 'password'} autoComplete={isRegister ? 'new-password' : 'current-password'} minLength={isRegister ? 8 : undefined} value={password} onChange={event => setPassword(event.target.value)} required />

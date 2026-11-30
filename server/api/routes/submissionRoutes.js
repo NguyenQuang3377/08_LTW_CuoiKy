@@ -44,14 +44,39 @@ router.get('/mine/summary', auth('student'), async (req, res, next) => {
 router.get('/results', auth(['teacher', 'admin']), async (req, res, next) => {
   try {
     const filter = { status: 'submitted' }
-    if (req.query.examId && mongoose.isValidObjectId(req.query.examId)) {
+    if (req.query.examId) {
+      if (!mongoose.isValidObjectId(req.query.examId)) {
+        return res.status(400).json({ message: 'ID đề thi không hợp lệ' })
+      }
       filter.examId = new mongoose.Types.ObjectId(req.query.examId)
     }
-    const submissions = await Submission.find(filter)
-      .populate('studentId', 'username')
-      .populate('examId', 'title examCode totalQuestions')
-      .sort({ submittedAt: -1 })
-      .limit(500)
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1))
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit) || 10)))
+    const sortableFields = ['submittedAt', 'score', 'totalCorrect']
+    const sortBy = sortableFields.includes(req.query.sortBy) ? req.query.sortBy : 'submittedAt'
+    const sortOrder = req.query.sortOrder === 'asc' ? 1 : -1
+    const sort = { [sortBy]: sortOrder, _id: -1 }
+    const [submissions, total, aggregate] = await Promise.all([
+      Submission.find(filter)
+        .populate('studentId', 'username')
+        .populate('examId', 'title examCode totalQuestions')
+        .sort(sort)
+        .skip((page - 1) * limit)
+        .limit(limit),
+      Submission.countDocuments(filter),
+      Submission.aggregate([
+        { $match: filter },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            average: { $avg: '$score' },
+            highest: { $max: '$score' },
+            lowest: { $min: '$score' },
+          },
+        },
+      ]),
+    ])
     const data = submissions.map(submission => ({
       _id: submission._id,
       username: submission.studentId?.username || 'Học sinh',
@@ -63,14 +88,20 @@ router.get('/results', auth(['teacher', 'admin']), async (req, res, next) => {
       submittedAt: submission.submittedAt,
       isAutoSubmitted: Boolean(submission.isAutoSubmitted),
     }))
-    const scores = data.map(item => item.score)
+    const summary = aggregate[0] || { count: 0, average: 0, highest: 0, lowest: 0 }
     res.json({
       data,
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      },
       summary: {
-        count: scores.length,
-        average: scores.length ? scores.reduce((total, score) => total + score, 0) / scores.length : 0,
-        highest: scores.length ? Math.max(...scores) : 0,
-        lowest: scores.length ? Math.min(...scores) : 0,
+        count: summary.count,
+        average: Math.round((summary.average || 0) * 100) / 100,
+        highest: summary.highest || 0,
+        lowest: summary.lowest || 0,
       },
     })
   } catch (error) {

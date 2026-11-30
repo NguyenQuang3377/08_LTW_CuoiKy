@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import Shell from '../components/Shell'
 import StatCard from '../components/StatCard'
@@ -68,40 +68,57 @@ export function TeacherResults() {
   const [examId, setExamId] = useState('')
   const [results, setResults] = useState([])
   const [summary, setSummary] = useState({ count: 0, average: 0, highest: 0, lowest: 0 })
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, pages: 1 })
+  const [page, setPage] = useState(1)
+  const [sortBy, setSortBy] = useState('submittedAt')
+  const [sortOrder, setSortOrder] = useState('desc')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let active = true
-    Promise.all([
-      apiRequest('/api/exams'),
-      apiRequest('/api/submissions/results'),
-    ])
-      .then(([examData, resultData]) => {
+    apiRequest('/api/exams')
+      .then(examData => { if (active) setExams(examData) })
+      .catch(requestError => { if (active) setError(requestError.message) })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(pagination.limit),
+      sortBy,
+      sortOrder,
+    })
+    if (examId) params.set('examId', examId)
+    apiRequest(`/api/submissions/results?${params}`)
+      .then(resultData => {
         if (!active) return
-        setExams(examData)
         setResults(resultData.data)
         setSummary(resultData.summary)
+        setPagination(resultData.pagination)
       })
       .catch(requestError => { if (active) setError(requestError.message) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [])
+  }, [examId, page, pagination.limit, sortBy, sortOrder])
 
-  async function filterResults(selectedExamId) {
-    setExamId(selectedExamId)
+  function changeSort(field) {
     setLoading(true)
     setError('')
-    try {
-      const query = selectedExamId ? `?examId=${encodeURIComponent(selectedExamId)}` : ''
-      const resultData = await apiRequest(`/api/submissions/results${query}`)
-      setResults(resultData.data)
-      setSummary(resultData.summary)
-    } catch (requestError) {
-      setError(requestError.message)
-    } finally {
-      setLoading(false)
+    if (sortBy === field) setSortOrder(current => current === 'asc' ? 'desc' : 'asc')
+    else {
+      setSortBy(field)
+      setSortOrder(field === 'submittedAt' ? 'desc' : 'asc')
     }
+    setPage(1)
+  }
+
+  function changePage(nextPage) {
+    setLoading(true)
+    setError('')
+    setPage(nextPage)
   }
 
   return (
@@ -115,14 +132,20 @@ export function TeacherResults() {
       </section>
       <section className="toolbar">
         <div><p className="eyebrow">KẾT QUẢ THÍ SINH</p><h2>Bảng điểm chi tiết</h2></div>
-        <select className="search" value={examId} onChange={event => void filterResults(event.target.value)}>
+        <select className="search" value={examId} onChange={event => { setLoading(true); setError(''); setExamId(event.target.value); setPage(1) }}>
           <option value="">Tất cả đề thi</option>
           {exams.map(exam => <option key={exam._id} value={exam._id}>{exam.examCode} - {exam.title}</option>)}
         </select>
       </section>
       <div className="table-card">
         <table>
-          <thead><tr><th>Thí sinh</th><th>Mã đề</th><th>Đề thi</th><th>Điểm</th><th>Đúng</th><th>Thời gian nộp</th><th>Hình thức</th></tr></thead>
+          <thead><tr>
+            <th>Thí sinh</th><th>Mã đề</th><th>Đề thi</th>
+            <th><button type="button" className="table-sort" onClick={() => changeSort('score')}>Điểm {sortBy === 'score' ? (sortOrder === 'asc' ? '↑' : '↓') : ''}</button></th>
+            <th>Đúng</th>
+            <th><button type="button" className="table-sort" onClick={() => changeSort('submittedAt')}>Thời gian nộp {sortBy === 'submittedAt' ? (sortOrder === 'asc' ? '↑' : '↓') : ''}</button></th>
+            <th>Hình thức</th>
+          </tr></thead>
           <tbody>
             {loading
               ? <tr><td colSpan="7">Đang tải kết quả...</td></tr>
@@ -141,6 +164,13 @@ export function TeacherResults() {
                 : <tr><td colSpan="7">Chưa có bài nộp phù hợp.</td></tr>}
           </tbody>
         </table>
+        <div className="pagination">
+          <span>{pagination.total} kết quả · Trang {pagination.page}/{pagination.pages}</span>
+          <div>
+            <button type="button" className="secondary small" disabled={loading || page <= 1} onClick={() => changePage(page - 1)}>Trước</button>
+            <button type="button" className="secondary small" disabled={loading || page >= pagination.pages} onClick={() => changePage(page + 1)}>Sau</button>
+          </div>
+        </div>
       </div>
     </Shell>
   )
@@ -149,6 +179,14 @@ export function TeacherResults() {
 export function QuestionManager() {
   const [list, setList] = useState([])
   const [subjects, setSubjects] = useState([])
+  const [questionSearch, setQuestionSearch] = useState('')
+  const [subjectFilter, setSubjectFilter] = useState('')
+  const [difficultyFilter, setDifficultyFilter] = useState('')
+  const [importSubjectId, setImportSubjectId] = useState('')
+  const [csvFile, setCsvFile] = useState(null)
+  const [importing, setImporting] = useState(false)
+  const [notice, setNotice] = useState('')
+  const fileInputRef = useRef(null)
   const [show, setShow] = useState(false)
   const [editingId, setEditingId] = useState('')
   const [error, setError] = useState('')
@@ -173,6 +211,7 @@ export function QuestionManager() {
         if (!active) return
         setList(questions.data)
         setSubjects(subjectsResult.data)
+        setImportSubjectId(subjectsResult.data[0]?._id || '')
       })
       .catch(requestError => { if (active) setError(requestError.message) })
       .finally(() => { if (active) setLoading(false) })
@@ -248,18 +287,78 @@ export function QuestionManager() {
     }
   }
 
+  async function importCsv(event) {
+    event.preventDefault()
+    setNotice('')
+    if (!csvFile || !importSubjectId) {
+      setError('Vui lòng chọn môn học và file CSV.')
+      return
+    }
+    setImporting(true)
+    setError('')
+    try {
+      const result = await apiRequest(`/api/questions/import-csv?subjectId=${encodeURIComponent(importSubjectId)}`, {
+        method: 'POST',
+        body: await csvFile.text(),
+        headers: { 'Content-Type': 'text/csv' },
+      })
+      setNotice(`Đã nhập ${result.imported} câu hỏi.`)
+      setCsvFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      try {
+        const refreshed = await apiRequest('/api/questions?limit=250')
+        setList(refreshed.data)
+      } catch (requestError) {
+        setError(`Đã nhập ${result.imported} câu hỏi nhưng không tải lại được danh sách: ${requestError.message}`)
+      }
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const visibleQuestions = list.filter(question => {
+    const subjectId = question.subjectId?._id || question.subjectId
+    return (!subjectFilter || subjectId === subjectFilter)
+      && (!difficultyFilter || question.difficulty === difficultyFilter)
+      && (question.content || '').toLowerCase().includes(questionSearch.toLowerCase())
+  })
+
   return (
     <Shell title="Ngân hàng câu hỏi">
       <section className="toolbar">
         <div><p className="eyebrow">QUẢN LÝ</p><h2>Câu hỏi</h2></div>
         <button className="primary" onClick={() => openForm()}>+ Thêm câu hỏi</button>
       </section>
+      <form className="question-tools" onSubmit={importCsv}>
+        <div className="question-filters">
+          <input className="search" value={questionSearch} onChange={event => setQuestionSearch(event.target.value)} placeholder="Tìm câu hỏi..." />
+          <select value={subjectFilter} onChange={event => setSubjectFilter(event.target.value)}>
+            <option value="">Tất cả môn học</option>
+            {subjects.map(subject => <option key={subject._id} value={subject._id}>{subject.subjectName}</option>)}
+          </select>
+          <select value={difficultyFilter} onChange={event => setDifficultyFilter(event.target.value)}>
+            <option value="">Mọi độ khó</option><option value="easy">Dễ</option><option value="medium">Trung bình</option><option value="hard">Khó</option>
+          </select>
+        </div>
+        <div className="question-import">
+          <select aria-label="Môn học để nhập CSV" value={importSubjectId} onChange={event => setImportSubjectId(event.target.value)} required>
+            <option value="">Chọn môn nhập CSV</option>
+            {subjects.map(subject => <option key={subject._id} value={subject._id}>{subject.subjectName}</option>)}
+          </select>
+          <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={event => setCsvFile(event.target.files?.[0] || null)} />
+          <button className="secondary" disabled={importing || !csvFile}>{importing ? 'Đang nhập...' : 'Nhập CSV'}</button>
+        </div>
+        <small>CSV UTF-8: Câu hỏi, A, B, C, D, Đáp án đúng; có thể thêm Độ khó, Loại, Giải thích.</small>
+      </form>
       {error && <p className="login-error" role="alert">{error}</p>}
+      {notice && <p className="success-message" role="status">{notice}</p>}
       {loading && <p>Đang tải câu hỏi...</p>}
       <div className="table-card">
         <table>
           <thead><tr><th>Nội dung</th><th>Loại</th><th>Độ khó</th><th>Thao tác</th></tr></thead>
-          <tbody>{list.map(question => (
+          <tbody>{visibleQuestions.map(question => (
             <tr key={question._id}>
               <td><strong>{question.content}</strong></td>
               <td>{question.type === 'multiple' ? 'Nhiều đáp án' : 'Một đáp án'}</td>
@@ -272,6 +371,7 @@ export function QuestionManager() {
             </tr>
           ))}</tbody>
         </table>
+        {!loading && !visibleQuestions.length && <p>Không có câu hỏi phù hợp.</p>}
       </div>
       {show && (
         <div className="modal-backdrop">
