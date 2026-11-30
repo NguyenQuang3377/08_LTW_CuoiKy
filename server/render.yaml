@@ -3,6 +3,7 @@ services:
     name: examhub-api
     runtime: node
     plan: free
+    rootDir: server
     buildCommand: npm ci
     startCommand: npm run server
     healthCheckPath: /api/health
@@ -21,8 +22,9 @@ services:
   - type: web
     name: examhub-web
     runtime: static
+    rootDir: client
     buildCommand: npm ci && npm run build
-    staticPublishPath: ./dist
+    staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
         sync: false

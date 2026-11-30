@@ -662,6 +662,87 @@ body {
   color: var(--muted);
 }
 
+.exam-code-form,
+.question-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.exam-code-form label {
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.exam-code-form input,
+.question-tools select,
+.question-tools input:not([type="file"]) {
+  min-width: 150px;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.exam-code-form input {
+  flex: 1;
+}
+
+.question-tools {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.question-filters,
+.question-import {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.question-tools .search {
+  flex: 1;
+}
+
+.question-import input[type="file"] {
+  max-width: 280px;
+}
+
+.question-tools small {
+  color: var(--muted);
+}
+
+.table-sort {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font-weight: 700;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pagination > div {
+  display: flex;
+  gap: 8px;
+}
+
 @media (max-width: 760px) {
   .subject-toolbar {
     align-items: stretch;
@@ -686,6 +767,20 @@ body {
   .admin-catalog-link {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .exam-code-form,
+  .question-filters,
+  .question-import,
+  .pagination {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .exam-code-form input,
+  .question-tools select,
+  .question-tools input:not([type="file"]) {
+    width: 100%;
   }
 }
 

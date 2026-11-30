@@ -4,6 +4,10 @@ const submissionSchema = new mongoose.Schema({
   examId: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam' },
   studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   questionOrder: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Question' }],
+  optionOrder: [{
+    questionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Question' },
+    optionOrder: [Number],
+  }],
   answers: [{ questionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Question' }, selectedOptions: [Number] }],
   score: Number,
   totalCorrect: Number,

@@ -72,7 +72,7 @@ router.post('/register', async (req, res, next) => {
 
 router.post('/login', async (req, res, next) => {
   try {
-    const { username, password, ownerKey, rememberMe } = req.body
+    const { username, password, ownerKey, expectedRole, rememberMe } = req.body
     const accountName = typeof username === 'string' ? username.trim() : ''
     const user = await User.findOne({ username: accountName })
     if (user?.status === 'locked') {
@@ -80,6 +80,13 @@ router.post('/login', async (req, res, next) => {
     }
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ message: 'Tên đăng nhập hoặc mật khẩu không đúng' })
+    }
+    if (expectedRole && (!['student', 'teacher'].includes(expectedRole) || user.role !== expectedRole)) {
+      return res.status(403).json({
+        message: expectedRole === 'teacher'
+          ? 'Tài khoản này không thuộc vai trò giảng viên.'
+          : 'Tài khoản này không thuộc vai trò học sinh.',
+      })
     }
     const isOwner = user.role === 'admin'
     if (isOwner && !hasValidOwnerKey(ownerKey)) {

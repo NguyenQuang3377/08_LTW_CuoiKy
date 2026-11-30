@@ -10,6 +10,15 @@ import readExamWorkbook from '../utils/readExamWorkbook.js'
 
 const router = Router()
 
+function shuffledIndexes(length) {
+  const indexes = Array.from({ length }, (_, index) => index)
+  for (let index = indexes.length - 1; index > 0; index--) {
+    const randomIndex = Math.floor(Math.random() * (index + 1))
+    ;[indexes[index], indexes[randomIndex]] = [indexes[randomIndex], indexes[index]]
+  }
+  return indexes
+}
+
 router.get('/active', auth(['student', 'teacher']), async (req, res, next) => {
   try {
     const now = new Date()
@@ -17,6 +26,22 @@ router.get('/active', auth(['student', 'teacher']), async (req, res, next) => {
       .populate({ path: 'subjectId', select: 'subjectName', model: Subject })
       .sort({ startTime: 1 })
     res.json(exams)
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/by-code/:examCode', auth('student'), async (req, res, next) => {
+  try {
+    const now = new Date()
+    const exam = await Exam.findOne({
+      examCode: String(req.params.examCode).trim().toUpperCase(),
+      deletedAt: null,
+      startTime: { $lte: now },
+      endTime: { $gte: now },
+    }).select('_id')
+    if (!exam) return res.status(404).json({ message: 'Không tìm thấy kỳ thi đang mở với mã đề này.' })
+    res.json({ id: exam._id })
   } catch (error) {
     next(error)
   }
@@ -208,15 +233,17 @@ router.post('/:id/start', auth('student'), async (req, res, next) => {
       if (attempts >= exam.maxAttempts) return res.status(403).json({ message: 'Đã hết lượt thi' })
       const orderedIds = [...exam.questions]
       if (exam.isShuffled) {
-        for (let index = orderedIds.length - 1; index > 0; index--) {
-          const randomIndex = Math.floor(Math.random() * (index + 1))
-          ;[orderedIds[index], orderedIds[randomIndex]] = [orderedIds[randomIndex], orderedIds[index]]
-        }
+        orderedIds.splice(0, orderedIds.length, ...shuffledIndexes(orderedIds.length).map(index => orderedIds[index]))
       }
+      const questionDocuments = await Question.find({ _id: { $in: orderedIds } }).select('_id options')
       attempt = await Submission.create({
         examId: exam._id,
         studentId: req.user.sub,
         questionOrder: orderedIds,
+        optionOrder: questionDocuments.map(question => ({
+          questionId: question._id,
+          optionOrder: exam.isShuffled ? shuffledIndexes(question.options.length) : question.options.map((_, index) => index),
+        })),
         answers: [],
         startedAt: now,
         status: 'in_progress',
@@ -225,7 +252,16 @@ router.post('/:id/start', auth('student'), async (req, res, next) => {
     const questionDocuments = await Question.find({ _id: { $in: attempt.questionOrder } })
       .select('-correctAnswers -explanation')
     const questions = attempt.questionOrder
-      .map(questionId => questionDocuments.find(question => question._id.equals(questionId)))
+      .map(questionId => {
+        const question = questionDocuments.find(item => item._id.equals(questionId))
+        if (!question) return null
+        const optionOrder = (attempt.optionOrder || []).find(item => item.questionId.equals(questionId))?.optionOrder
+          || question.options.map((_, index) => index)
+        return {
+          ...question.toObject(),
+          options: optionOrder.map(index => question.options[index]),
+        }
+      })
       .filter(Boolean)
     res.json({ attemptId: attempt._id, startTime: attempt.startedAt, exam: { ...exam.toObject(), questions } })
   } catch (error) {
@@ -250,17 +286,34 @@ router.post('/:id/submit', auth('student'), async (req, res, next) => {
       return res.status(403).json({ message: 'Đã vượt quá thời lượng làm bài' })
     }
     const questions = await Question.find({ _id: { $in: attempt.questionOrder } })
-    const answerByQuestionId = new Map(
-      (Array.isArray(req.body.answers) ? req.body.answers : [])
-        .map(answer => [String(answer.questionId), answer]),
-    )
+    if (req.body.answers !== undefined && !Array.isArray(req.body.answers)) {
+      return res.status(400).json({ message: 'Danh sách câu trả lời không hợp lệ.' })
+    }
+    const answers = req.body.answers || []
+    if (answers.some(answer => !answer || typeof answer !== 'object' || Array.isArray(answer))) {
+      return res.status(400).json({ message: 'Danh sách câu trả lời không hợp lệ.' })
+    }
+    const answerByQuestionId = new Map(answers.map(answer => [String(answer.questionId), answer]))
+    if (answerByQuestionId.size !== answers.length) {
+      return res.status(400).json({ message: 'Không thể gửi nhiều câu trả lời cho cùng một câu hỏi.' })
+    }
+    const allowedQuestionIds = new Set(attempt.questionOrder.map(String))
+    for (const [questionId, answer] of answerByQuestionId) {
+      if (!allowedQuestionIds.has(questionId) || !Array.isArray(answer.selectedOptions)) {
+        return res.status(400).json({ message: 'Câu trả lời không hợp lệ.' })
+      }
+    }
     let totalCorrect = 0
     const details = attempt.questionOrder.map(questionId => {
       const question = questions.find(item => item._id.equals(questionId))
       const answer = answerByQuestionId.get(String(questionId))
-      const selected = answer
-        ? (Array.isArray(answer.selectedOptions) ? answer.selectedOptions : [answer.selectedOptions])
-        : []
+      const optionOrder = (attempt.optionOrder || []).find(item => item.questionId.equals(questionId))?.optionOrder
+        || question?.options.map((_, index) => index)
+        || []
+      const selected = answer ? answer.selectedOptions.map(index => optionOrder[index]) : []
+      if (answer && (selected.some(index => !Number.isInteger(index)) || new Set(answer.selectedOptions).size !== answer.selectedOptions.length)) {
+        throw Object.assign(new Error('Một hoặc nhiều lựa chọn không hợp lệ.'), { status: 400 })
+      }
       const correct = question && question.correctAnswers.length === selected.length
         && question.correctAnswers.every(value => selected.includes(value))
       if (correct) totalCorrect++

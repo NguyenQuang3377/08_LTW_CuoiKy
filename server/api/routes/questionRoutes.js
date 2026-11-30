@@ -1,11 +1,32 @@
-import { Router } from 'express'
+import express, { Router } from 'express'
 import mongoose from 'mongoose'
 import Exam from '../models/Exam.js'
 import Question from '../models/Question.js'
 import Subject from '../models/Subject.js'
 import auth from '../middleware/auth.js'
+import readQuestionCsv from '../utils/readQuestionCsv.js'
 
 const router = Router()
+
+router.post('/import-csv', auth(['teacher', 'admin']), express.text({ type: ['text/csv', 'text/plain'], limit: '10mb' }), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.query.subjectId)) {
+      return res.status(400).json({ message: 'Vui lòng chọn môn học hợp lệ.' })
+    }
+    const subject = await Subject.findOne({ _id: req.query.subjectId, deletedAt: null })
+    if (!subject) return res.status(400).json({ message: 'Môn học không tồn tại hoặc đang ở Thùng rác.' })
+    let questions
+    try {
+      questions = readQuestionCsv(req.body, subject._id)
+    } catch (error) {
+      return res.status(400).json({ message: error.message })
+    }
+    const imported = await Question.insertMany(questions)
+    res.status(201).json({ imported: imported.length })
+  } catch (error) {
+    return next(error)
+  }
+})
 
 router.get('/', auth(['teacher', 'admin']), async (req, res, next) => {
   try {

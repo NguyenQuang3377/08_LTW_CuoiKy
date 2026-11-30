@@ -57,15 +57,42 @@ export function StudentDashboard() {
 
 export function ExamList() {
   const [query, setQuery] = useState('')
+  const [examCode, setExamCode] = useState('')
+  const [codeError, setCodeError] = useState('')
+  const [codeLoading, setCodeLoading] = useState(false)
   const { exams, loading, error } = useActiveExams()
   const { user } = useAuth()
+  const navigate = useNavigate()
   const filtered = exams.filter(exam => `${exam.title} ${exam.subject}`.toLowerCase().includes(query.toLowerCase()))
+
+  async function enterByCode(event) {
+    event.preventDefault()
+    setCodeError('')
+    setCodeLoading(true)
+    try {
+      const exam = await apiRequest(`/api/exams/by-code/${encodeURIComponent(examCode.trim())}`)
+      navigate(`/student/exam/${exam.id}`)
+    } catch (requestError) {
+      setCodeError(requestError.message)
+    } finally {
+      setCodeLoading(false)
+    }
+  }
+
   return (
     <Shell title="Kỳ thi của tôi">
       <section className="toolbar">
         <div><p className="eyebrow">DANH SÁCH</p><h2>Tất cả kỳ thi</h2></div>
         <input className="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm theo tên hoặc môn học..." />
       </section>
+      {user.role === 'student' && (
+        <form className="exam-code-form" onSubmit={enterByCode}>
+          <label htmlFor="exam-code">Vào thi bằng mã đề</label>
+          <input id="exam-code" value={examCode} onChange={event => setExamCode(event.target.value)} placeholder="Nhập mã đề" required />
+          <button className="primary" disabled={codeLoading}>{codeLoading ? 'Đang tìm...' : 'Vào thi'}</button>
+        </form>
+      )}
+      {codeError && <p className="login-error" role="alert">{codeError}</p>}
       {error && <p className="login-error" role="alert">{error}</p>}
       {loading && <p>Đang tải kỳ thi...</p>}
       {!loading && !error && !filtered.length && <p>Không tìm thấy kỳ thi phù hợp.</p>}
@@ -104,8 +131,17 @@ function ExamSession({ id, session }) {
     const saved = localStorage.getItem(`exam-draft-${key}`)
     return saved ? JSON.parse(saved) : {}
   })
+  const [markedQuestions, setMarkedQuestions] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`exam-review-${id}`) || '[]')
+      return Array.isArray(saved) ? saved : []
+    } catch {
+      return []
+    }
+  })
   const [index, setIndex] = useState(0)
   const [tabCount, setTabCount] = useState(0)
+  const [tabWarning, setTabWarning] = useState('')
   const [result, setResult] = useState(null)
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -116,9 +152,15 @@ function ExamSession({ id, session }) {
   )
 
   useEffect(() => { localStorage.setItem(`exam-draft-${id}`, JSON.stringify(answers)) }, [answers, id])
+  useEffect(() => { localStorage.setItem(`exam-review-${id}`, JSON.stringify(markedQuestions)) }, [markedQuestions, id])
 
   useEffect(() => {
-    const visibility = () => { if (document.hidden) setTabCount(value => value + 1) }
+    const visibility = () => {
+      if (document.hidden) {
+        setTabCount(value => value + 1)
+        setTabWarning('Bạn vừa rời khỏi phòng thi. Hãy quay lại bài thi và tiếp tục làm bài.')
+      }
+    }
     document.addEventListener('visibilitychange', visibility)
     return () => document.removeEventListener('visibilitychange', visibility)
   }, [])
@@ -140,6 +182,7 @@ function ExamSession({ id, session }) {
       })
       setResult(response)
       localStorage.removeItem(`exam-draft-${id}`)
+      localStorage.removeItem(`exam-review-${id}`)
     } catch (requestError) {
       setSubmitError(requestError.message)
     } finally {
@@ -176,11 +219,20 @@ function ExamSession({ id, session }) {
       <div className="room-layout">
         <aside className="question-nav">
           <h3>Câu hỏi</h3>
-          <div className="question-grid">{questions.map((item, itemIndex) => <button key={item._id} className={`${index === itemIndex ? 'current' : ''} ${answers[item._id] !== undefined ? 'answered' : ''}`} onClick={() => setIndex(itemIndex)}>{itemIndex + 1}</button>)}</div>
-          <div className="legend"><span><i className="dot answered-dot" />Đã làm</span><span><i className="dot" />Chưa làm</span></div>
+          <div className="question-grid">{questions.map((item, itemIndex) => <button key={item._id} className={`${index === itemIndex ? 'current' : ''} ${answers[item._id] !== undefined ? 'answered' : ''} ${markedQuestions.includes(item._id) ? 'marked' : ''}`} onClick={() => setIndex(itemIndex)}>{itemIndex + 1}</button>)}</div>
+          <div className="legend"><span><i className="dot answered-dot" />Đã làm</span><span><i className="dot" />Chưa làm</span><span><i className="dot marked-dot" />Xem lại</span></div>
         </aside>
         <main className="question-pane">
-          <div className="question-toolbar"><span>Câu {index + 1} / {questions.length}</span><button onClick={() => dispatch({ type: 'clear', questionId: question._id })}>Xóa lựa chọn</button></div>
+          {tabWarning && <p className="login-error" role="status">{tabWarning}</p>}
+          <div className="question-toolbar">
+            <span>Câu {index + 1} / {questions.length}</span>
+            <div>
+              <button type="button" className="secondary small" aria-pressed={markedQuestions.includes(question._id)} onClick={() => setMarkedQuestions(current => current.includes(question._id) ? current.filter(id => id !== question._id) : [...current, question._id])}>
+                {markedQuestions.includes(question._id) ? 'Bỏ đánh dấu xem lại' : 'Đánh dấu xem lại'}
+              </button>
+              <button type="button" onClick={() => dispatch({ type: 'clear', questionId: question._id })}>Xóa lựa chọn</button>
+            </div>
+          </div>
           <h2>{question.content}</h2>
           <div className="options">{question.options.map((option, optionIndex) => {
             const selected = question.type === 'multiple'
